@@ -225,3 +225,370 @@ word padtext(word text, int width) {
     while ((int)text.length() < width) text += " ";
     return text;
 }
+
+// ============================================================================
+// MODULE 1: AIRCRAFT AND CREW REGISTRY (Hash Table + Linked Lists) [MARYAM]
+// ============================================================================
+class flighthash {
+private:
+    static const int tablesize = 101; word keys[tablesize]; flight* values[tablesize];
+    int slotstate[tablesize], itemcount, collisioncount, longestprobe;
+    int hashfunction(word key) {
+        int hashvalue = 0;
+        for (int i = 0; i < (int)key.length(); i++)
+            hashvalue = (hashvalue * 31 + (unsigned char)key[i]) % tablesize;
+        return hashvalue;
+    }
+public:
+    flighthash() { clear(); }
+    void clear() {
+        for (int i = 0; i < tablesize; i++) {
+            keys[i] = ""; values[i] = nullptr; slotstate[i] = 0;
+        }
+        itemcount = 0; collisioncount = 0; longestprobe = 0;
+    }
+    bool insert(word callsign, flight* data) {
+        if (itemcount >= tablesize || find(callsign) != nullptr) return false;
+        int index = hashfunction(callsign); int probes = 0;
+        while (slotstate[index] == 1) {
+            index = (index + 1) % tablesize; probes++; collisioncount++;
+        }
+        keys[index] = callsign; values[index] = data; slotstate[index] = 1; itemcount++;
+        if (probes > longestprobe) longestprobe = probes;
+        return true;
+    }
+    flight* find(word callsign) {
+        int index = hashfunction(callsign); int checked = 0;
+        while (slotstate[index] != 0 && checked < tablesize) {
+            if (slotstate[index] == 1 && keys[index] == callsign) return values[index];
+            index = (index + 1) % tablesize; checked++;
+        }
+        return nullptr;
+    }
+    bool remove(word callsign) {
+        int index = hashfunction(callsign); int checked = 0;
+        while (slotstate[index] != 0 && checked < tablesize) {
+            if (slotstate[index] == 1 && keys[index] == callsign) {
+                slotstate[index] = 2; keys[index] = ""; values[index] = nullptr; itemcount--;
+                return true;
+            }
+            index = (index + 1) % tablesize; checked++;
+        }
+        return false;
+    }
+    void displaystats() {
+        cout << "\n----- Hash Table Statistics -----\n"; cout << "Table size         : " << tablesize << "\n";
+        cout << "Stored flights     : " << itemcount << "\n";
+        cout << "Load factor        : " << (double)itemcount / tablesize << "\n";
+        cout << "Total collisions   : " << collisioncount << "\n";
+        cout << "Longest probe chain: " << longestprobe << "\n";
+    }
+};
+
+struct flightnode {
+    flight* data; flightnode* next;
+    flightnode() : data(nullptr), next(nullptr) {}
+};
+
+struct crewnode {
+    crew data; crewnode* next;
+    crewnode() : next(nullptr) {}
+};
+
+class registration {
+private:
+    flightnode* head; flightnode* tail; int flightcount; crewnode* crewhead; crewnode* crewtail;
+    int crewcount;
+public:
+    flighthash hashtable;
+    registration() {
+        head = nullptr; tail = nullptr; crewhead = nullptr; crewtail = nullptr; flightcount = 0;
+        crewcount = 0;
+    }
+    ~registration() { clearall(); }
+    void clearall() {
+        while (head != nullptr) {
+            flightnode* temp = head; head = head->next; delete temp->data; delete temp;
+        }
+        tail = nullptr; flightcount = 0;
+        while (crewhead != nullptr) {
+            crewnode* temp = crewhead; crewhead = crewhead->next; delete temp;
+        }
+        crewtail = nullptr; crewcount = 0; hashtable.clear();
+    }
+    bool addflight(flight* data) {
+        if (hashtable.find(data->callsign) != nullptr) {
+            cout << "Error: callsign " << data->callsign << " already exists.\n";
+            return false;
+        }
+        flightnode* node = new flightnode; node->data = data; node->next = nullptr;
+        if (head == nullptr) {
+            head = node; tail = node;
+        }
+        else {
+            tail->next = node; tail = node;
+        }
+        flightcount++; hashtable.insert(data->callsign, data);
+        return true;
+    }
+    flight* removeflight(word callsign) {
+        flightnode* previous = nullptr; flightnode* current = head;
+        while (current != nullptr && current->data->callsign != callsign) {
+            previous = current; current = current->next;
+        }
+        if (current == nullptr) return nullptr;
+        if (previous == nullptr)
+            head = current->next;
+        else
+            previous->next = current->next;
+        if (current == tail) tail = previous;
+        flight* data = current->data; delete current; flightcount--; hashtable.remove(callsign);
+        return data;
+    }
+    void updateallflights() {
+        flightnode* current = head;
+        while (current != nullptr) {
+            current->data->fuel--; current = current->next;
+        }
+    }
+    void displayallflights() {
+        cout << "\n========================== FLIGHT REGISTRY ==========================\n";
+        if (head == nullptr) {
+            cout << "No active flights.\n";
+            return;
+        }
+        cout << padtext("Callsign", 9) << padtext("Type", 16) << padtext("Airline", 10) << padtext("Pax", 5)
+            << padtext("Fuel", 5) << padtext("Sector", 22) << padtext("Runway", 10)
+            << padtext("Priority", 11) << "Pilot\n";
+        flightnode* current = head;
+        while (current != nullptr) {
+            flight* f = current->data;
+            cout << padtext(f->callsign, 9) << padtext(f->type, 16) << padtext(f->airline, 10)
+                << padtext(inttotext(f->passengers), 5) << padtext(inttotext(f->fuel), 5)
+                << padtext(f->sector, 22) << padtext(f->runway, 10)
+                << padtext(inttotext(f->priority) + "-" + priorityname(f->priority), 11) << f->pilot << "\n";
+            current = current->next;
+        }
+        cout << "Total active flights: " << flightcount << "\n";
+    }
+    void addcrew(crew data) {
+        crewnode* node = new crewnode; node->data = data; node->next = nullptr;
+        if (crewhead == nullptr) {
+            crewhead = node; crewtail = node;
+        }
+        else {
+            crewtail->next = node; crewtail = node;
+        }
+        crewcount++;
+    }
+    void displayallcrew() {
+        cout << "\n======================== CREW MEMBERS ========================\n";
+        if (crewhead == nullptr) {
+            cout << "No crew records.\n";
+            return;
+        }
+        cout << padtext("ID", 8) << padtext("Name", 26) << padtext("Role", 12) << "Callsign\n";
+        crewnode* current = crewhead;
+        while (current != nullptr) {
+            cout << padtext(current->data.id, 8) << padtext(current->data.name, 26)
+                << padtext(current->data.role, 12) << current->data.call << "\n";
+            current = current->next;
+        }
+        cout << "Total crew: " << crewcount << "\n";
+    }
+    void displaycrewof(word callsign) {
+        crewnode* current = crewhead; bool any = false;
+        while (current != nullptr) {
+            if (current->data.call == callsign) {
+                cout << "   " << current->data.role << ": " << current->data.name << " (" << current->data.id
+                    << ")\n";
+                any = true;
+            }
+            current = current->next;
+        }
+        if (!any) cout << "   No crew assigned.\n";
+    }
+    bool crewexists(word id) {
+        crewnode* current = crewhead;
+        while (current != nullptr) {
+            if (current->data.id == id) return true;
+            current = current->next;
+        }
+        return false;
+    }
+    word randompilot() {
+        int pilots = 0; crewnode* current = crewhead;
+        while (current != nullptr) {
+            if (current->data.role == "Pilot") pilots++;
+            current = current->next;
+        }
+        if (pilots == 0) return "Unknown Pilot";
+        int pick = rand() % pilots; current = crewhead;
+        while (current != nullptr) {
+            if (current->data.role == "Pilot") {
+                if (pick == 0) return current->data.name;
+                pick--;
+            }
+            current = current->next;
+        }
+        return "Unknown Pilot";
+    }
+    flightnode* gethead() { return head; }
+    int getcount() { return flightcount; }
+};
+
+// ============================================================================
+// MODULE 2: LANDING & EMERGENCY DISPATCH (FIFO Queue + Min-Heap)   [MARYAM]
+// ============================================================================
+struct queuenode {
+    flight* data; queuenode* next;
+    queuenode() : data(nullptr), next(nullptr) {}
+};
+
+class emergencylanding {
+private:
+    queuenode* frontnode; queuenode* rearnode; int queuecount; flight** heap; int heapsize, heapcapacity;
+    bool comesfirst(flight* a, flight* b) {
+        if (a->priority != b->priority) return a->priority < b->priority;
+        return a->arrival < b->arrival;
+    }
+    void swapitems(int i, int j) {
+        flight* temp = heap[i]; heap[i] = heap[j]; heap[j] = temp;
+    }
+    void heapifyup(int index) {
+        while (index > 0) {
+            int parent = (index - 1) / 2;
+            if (comesfirst(heap[index], heap[parent])) {
+                swapitems(index, parent); index = parent;
+            }
+            else
+                break;
+        }
+    }
+    void heapifydown(int index) {
+        while (true) {
+            int left = 2 * index + 1, right = 2 * index + 2, smallest = index;
+            if (left < heapsize && comesfirst(heap[left], heap[smallest])) smallest = left;
+            if (right < heapsize && comesfirst(heap[right], heap[smallest])) smallest = right;
+            if (smallest == index) break;
+            swapitems(index, smallest); index = smallest;
+        }
+    }
+    void growheap() {
+        int newcapacity = heapcapacity * 2; flight** bigger = new flight * [newcapacity];
+        for (int i = 0; i < heapsize; i++) bigger[i] = heap[i];
+        delete[] heap; heap = bigger; heapcapacity = newcapacity;
+    }
+public:
+    emergencylanding() {
+        frontnode = nullptr; rearnode = nullptr; queuecount = 0; heapcapacity = 10; heapsize = 0;
+        heap = new flight * [heapcapacity];
+    }
+    ~emergencylanding() {
+        clearall(); delete[] heap;
+    }
+    void clearall() {
+        while (!isemptynormal()) dequeuenormal();
+        heapsize = 0;
+    }
+    void enqueuenormal(flight* data) {
+        queuenode* node = new queuenode; node->data = data; node->next = nullptr;
+        if (rearnode == nullptr) {
+            frontnode = node; rearnode = node;
+        }
+        else {
+            rearnode->next = node; rearnode = node;
+        }
+        queuecount++;
+    }
+    flight* dequeuenormal() {
+        if (frontnode == nullptr) return nullptr;
+        queuenode* temp = frontnode; flight* data = temp->data; frontnode = frontnode->next;
+        if (frontnode == nullptr) rearnode = nullptr;
+        delete temp; queuecount--;
+        return data;
+    }
+    flight* frontnormal() {
+        if (frontnode == nullptr) return nullptr;
+        return frontnode->data;
+    }
+    bool isemptynormal() { return frontnode == nullptr; }
+    void displaynormalqueue() {
+        cout << "\n--- Normal Landing Queue (FIFO) ---\n";
+        if (frontnode == nullptr) {
+            cout << "Queue is empty.\n";
+            return;
+        }
+        queuenode* current = frontnode; int position = 1;
+        while (current != nullptr) {
+            cout << position << ". " << padtext(current->data->callsign, 9) << " fuel " << current->data->fuel
+                << "  at " << current->data->sector << "  -> " << current->data->runway << "\n";
+            current = current->next; position++;
+        }
+    }
+    void insertemergency(flight* data) {
+        if (heapsize == heapcapacity) growheap();
+        heap[heapsize] = data; heapsize++; heapifyup(heapsize - 1);
+    }
+    flight* extractmin() {
+        if (heapsize == 0) return nullptr;
+        flight* top = heap[0]; heap[0] = heap[heapsize - 1]; heapsize--;
+        if (heapsize > 0) heapifydown(0);
+        return top;
+    }
+    flight* peekmin() {
+        if (heapsize == 0) return nullptr;
+        return heap[0];
+    }
+    bool isemptyheap() { return heapsize == 0; }
+    void displayheap() {
+        cout << "\n--- Emergency Heap (most urgent first in array index 0) ---\n";
+        if (heapsize == 0) {
+            cout << "No pending emergencies.\n";
+            return;
+        }
+        for (int i = 0; i < heapsize; i++) {
+            cout << "[" << i << "] " << padtext(heap[i]->callsign, 9)
+                << padtext(priorityname(heap[i]->priority), 11) << " arrived tick " << heap[i]->arrival
+                << "  at " << heap[i]->sector << "\n";
+        }
+        cout << "Next emergency (peekMin): " << heap[0]->callsign << "\n";
+    }
+    int getheapsize() { return heapsize; }
+    int getqueuesize() { return queuecount; }
+    void dispatch(flight* data) {
+        if (data->priority == 9)
+            enqueuenormal(data);
+        else
+            insertemergency(data);
+    }
+    flight* processnext() {
+        if (!isemptynormal()) return dequeuenormal();
+        return extractmin();
+    }
+    void removeflight(word callsign) {
+        queuenode* previous = nullptr; queuenode* current = frontnode;
+        while (current != nullptr) {
+            if (current->data->callsign == callsign) {
+                if (previous == nullptr)
+                    frontnode = current->next;
+                else
+                    previous->next = current->next;
+                if (current == rearnode) rearnode = previous;
+                delete current; queuecount--;
+                break;
+            }
+            previous = current; current = current->next;
+        }
+        for (int i = 0; i < heapsize; i++) {
+            if (heap[i]->callsign == callsign) {
+                heap[i] = heap[heapsize - 1]; heapsize--;
+                if (i < heapsize) {
+                    heapifydown(i); heapifyup(i);
+                }
+                break;
+            }
+        }
+    }
+};
+
