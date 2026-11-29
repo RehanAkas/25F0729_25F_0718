@@ -1,0 +1,111 @@
+class flightindex {
+    struct node {
+        flight* data; node* left, * right; int height;
+        node(flight* f) : data(f), left(0), right(0), height(1) {}
+    }; node* root; bool balanced;
+    int h(node* p) { return p ? p->height : 0; }
+    void fix(node* p) {
+        int a = h(p->left), b = h(p->right); p->height = 1 + (a > b ? a : b);
+    }
+    node* left(node* p) {
+        node* q = p->right; p->right = q->left; q->left = p; fix(p); fix(q);
+        return q;
+    }
+    node* right(node* p) {
+        node* q = p->left; p->left = q->right; q->right = p; fix(p); fix(q);
+        return q;
+    }
+    node* balance(node* p) {
+        if (!p) return p;
+        fix(p);
+        if (!balanced) return p;
+        int d = h(p->left) - h(p->right);
+        if (d > 1) {
+            if (h(p->left->left) < h(p->left->right)) p->left = left(p->left);
+            return right(p);
+        }
+        if (d < -1) {
+            if (h(p->right->right) < h(p->right->left)) p->right = right(p->right);
+            return left(p);
+        }
+        return p;
+    }
+    node* insert(node* p, flight* f) {
+        if (!p) return new node(f);
+        if (f->callsign < p->data->callsign)
+            p->left = insert(p->left, f);
+        else if (f->callsign > p->data->callsign)
+            p->right = insert(p->right, f);
+        return balance(p);
+    }
+    node* erase(node* p, word call) {
+        if (!p) return 0;
+        if (call < p->data->callsign)
+            p->left = erase(p->left, call);
+        else if (call > p->data->callsign)
+            p->right = erase(p->right, call);
+        else {
+            if (!p->left || !p->right) {
+                node* q = p->left ? p->left : p->right; delete p;
+                return q;
+            }
+            node* q = p->right;
+            while (q->left) q = q->left;
+            p->data = q->data; p->right = erase(p->right, q->data->callsign);
+        }
+        return balance(p);
+    }
+    void destroy(node* p) {
+        if (!p) return;
+        destroy(p->left); destroy(p->right); delete p;
+    }
+    void show(node* p) {
+        if (!p) return;
+        show(p->left);
+        cout << p->data->callsign << " | " << p->data->type << " | " << p->data->sector << " | "
+            << priorityname(p->data->priority) << '\n';
+        show(p->right);
+    }
+    void prefix(node* p, word key, int& found) {
+        if (!p) return;
+        prefix(p->left, key, found);
+        if (startswith(p->data->callsign, key)) {
+            cout << p->data->callsign << '\n'; found++;
+        }
+        prefix(p->right, key, found);
+    }
+public:
+    flightindex(bool avl) : root(0), balanced(avl) {}
+    ~flightindex() { destroy(root); }
+    void insert(flight* f) { root = insert(root, f); }
+    void remove(word call) { root = erase(root, call); }
+    flight* search(word call) {
+        node* p = root;
+        while (p) {
+            if (call == p->data->callsign) return p->data;
+            p = call < p->data->callsign ? p->left : p->right;
+        }
+        return 0;
+    }
+    int height() { return h(root); }
+    void destroytree() {
+        destroy(root); root = 0;
+    }
+    void inordertraversal() {
+        cout << (balanced ? "AVL index\n" : "BST manifest\n"); show(root);
+    }
+    void searchprefix(word key) {
+        int found = 0; prefix(root, key, found);
+        if (!found) cout << "none\n";
+    }
+};
+
+class bstflight : public flightindex {
+public:
+    bstflight() : flightindex(false) {}
+};
+
+class avlflight : public flightindex {
+public:
+    avlflight() : flightindex(true) {}
+};
