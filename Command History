@@ -1,0 +1,84 @@
+struct commandnode {
+    int tick; word action, callsign; commandnode* prev; commandnode* next;
+    commandnode() : tick(0), prev(nullptr), next(nullptr) {}
+};
+
+struct snapshot {
+    word command, callsign, runway, sector, status; int priority, alerttick, window; bool corridordisabled;
+    int credibilitychange, resolvedchange;
+    snapshot() : priority(9), alerttick(0), window(8), corridordisabled(false), credibilitychange(0), resolvedchange(0) {}
+};
+
+struct stacknode {
+    snapshot data; stacknode* next;
+    stacknode() : next(nullptr) {}
+};
+
+class commandhistory {
+private:
+    commandnode* head; commandnode* tail; int commandcount; stacknode* top;
+public:
+    commandhistory() {
+        head = nullptr; tail = nullptr; top = nullptr; commandcount = 0;
+    }
+    ~commandhistory() { clearall(); }
+    void clearall() {
+        while (head != nullptr) {
+            commandnode* temp = head; head = head->next; delete temp;
+        }
+        tail = nullptr; commandcount = 0; clearstack();
+    }
+    void clearstack() {
+        while (top != nullptr) {
+            stacknode* temp = top; top = top->next; delete temp;
+        }
+    }
+    void logcommand(int tick, word action, word callsign) {
+        commandnode* node = new commandnode; node->tick = tick; node->action = action;
+        node->callsign = callsign; node->next = nullptr; node->prev = tail;
+        if (tail == nullptr)
+            head = node;
+        else
+            tail->next = node;
+        tail = node; commandcount++;
+    }
+    void pushsnapshot(flight* data, word command, int credibilitychange, int resolvedchange) {
+        stacknode* node = new stacknode; node->data.command = command; node->data.callsign = data->callsign;
+        node->data.runway = data->runway; node->data.sector = data->sector; node->data.status = data->status;
+        node->data.priority = data->priority; node->data.alerttick = data->alerttick;
+        node->data.window = data->window; node->data.corridordisabled = data->corridordisabled;
+        node->data.credibilitychange = credibilitychange; node->data.resolvedchange = resolvedchange;
+        node->next = top; top = node;
+    }
+    bool undo(flighthash& table, snapshot& restored) {
+        if (top == nullptr) return false;
+        stacknode* temp = top; top = top->next; restored = temp->data; delete temp;
+        flight* data = table.find(restored.callsign);
+        if (data == nullptr) return false;
+        data->runway = restored.runway; data->sector = restored.sector; data->status = restored.status;
+        data->priority = restored.priority; data->alerttick = restored.alerttick;
+        data->window = restored.window;
+        return true;
+    }
+    void displayhistory(int count) {
+        cout << "\n--- Last " << count << " Commands (newest first) ---\n";
+        if (tail == nullptr) {
+            cout << "No commands yet.\n";
+            return;
+        }
+        commandnode* current = tail; int shown = 0;
+        while (current != nullptr && shown < count) {
+            cout << "Tick-" << padtext(inttotext(current->tick), 3) << " " << padtext(current->action, 26)
+                << current->callsign << "\n";
+            current = current->prev; shown++;
+        }
+    }
+    void displaylastcommand() {
+        if (tail == nullptr)
+            cout << "No commands yet.\n";
+        else
+            cout << "Last command: Tick-" << tail->tick << " " << tail->action << " " << tail->callsign
+            << "\n";
+    }
+    bool canundo() { return top != nullptr; }
+};
