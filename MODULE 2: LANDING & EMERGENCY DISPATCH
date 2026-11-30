@@ -1,0 +1,156 @@
+// ============================================================================
+// MODULE 2: LANDING & EMERGENCY DISPATCH (FIFO Queue + Min-Heap)   [MARYAM]
+// ============================================================================
+struct queuenode {
+    flight* data; queuenode* next;
+    queuenode() : data(nullptr), next(nullptr) {}
+};
+
+
+class emergencylanding {
+private:
+    queuenode* frontnode; queuenode* rearnode; int queuecount; flight** heap/*to implement min heap*/; int heapsize/*curently kitni emergency flights stored hain*/, heapcapacity/*max kitni flights current allocated array mai store hosakti hain*/;
+    bool comesfirst(flight* a, flight* b) {//Yeh function decide karega ke do emergency flights mein se konsi flight ko preference milni chahiye.
+        if (a->priority != b->priority) return a->priority < b->priority;
+        return a->arrival < b->arrival;
+    }
+    void swapitems(int i, int j) {//Heap array mein do flight pointers ki positions exchange karna
+        //used in heapifyup and heapifydown
+        flight* temp = heap[i]; heap[i] = heap[j]; heap[j] = temp;
+    }
+    void heapifyup(int index) {
+        while (index > 0) {
+            int parent = (index - 1) / 2;
+            if (comesfirst(heap[index], heap[parent])) {
+                swapitems(index, parent); index = parent;
+            }
+            else
+                break;
+        }
+    }
+    void heapifydown(int index) {
+        while (true) {
+            int left = 2 * index + 1, right = 2 * index + 2, smallest = index;
+            if (left < heapsize && comesfirst(heap[left], heap[smallest])) smallest = left;
+            if (right < heapsize && comesfirst(heap[right], heap[smallest])) smallest = right;
+            if (smallest == index) break;
+            swapitems(index, smallest); index = smallest;
+        }
+    }
+    void growheap() {
+        int newcapacity = heapcapacity * 2; flight** bigger = new flight * [newcapacity];
+        for (int i = 0; i < heapsize; i++) bigger[i] = heap[i];
+        delete[] heap; heap = bigger; heapcapacity = newcapacity;
+    }
+public:
+    emergencylanding() {
+        frontnode = nullptr; rearnode = nullptr; queuecount = 0; heapcapacity = 10; heapsize = 0;
+        heap = new flight * [heapcapacity];
+    }
+    ~emergencylanding() {
+        clearall(); delete[] heap;
+    }
+    void clearall() {
+        while (!isemptynormal()) dequeuenormal();
+        heapsize = 0;
+    }
+    void enqueuenormal(flight* data) {
+        queuenode* node = new queuenode; node->data = data; node->next = nullptr;
+        if (rearnode == nullptr) {
+            frontnode = node; rearnode = node;
+        }
+        else {
+            rearnode->next = node; rearnode = node;
+        }
+        queuecount++;
+    }
+    flight* dequeuenormal() {
+        if (frontnode == nullptr) return nullptr;
+        queuenode* temp = frontnode; flight* data = temp->data; frontnode = frontnode->next;
+        if (frontnode == nullptr) rearnode = nullptr;
+        delete temp; queuecount--;
+        return data;
+    }
+    flight* frontnormal() {
+        if (frontnode == nullptr) return nullptr;
+        return frontnode->data;
+    }
+    bool isemptynormal() { return frontnode == nullptr; }
+    void displaynormalqueue() {
+        cout << "\n--- Normal Landing Queue (FIFO) ---\n";
+        if (frontnode == nullptr) {
+            cout << "Queue is empty.\n";
+            return;
+        }
+        queuenode* current = frontnode; int position = 1;
+        while (current != nullptr) {
+            cout << position << ". " << padtext(current->data->callsign, 9) << " fuel " << current->data->fuel
+                << "  at " << current->data->sector << "  -> " << current->data->runway << "\n";
+            current = current->next; position++;
+        }
+    }
+    void insertemergency(flight* data) {
+        if (heapsize == heapcapacity) growheap();
+        heap[heapsize] = data; heapsize++; heapifyup(heapsize - 1);
+    }
+    flight* extractmin() {
+        if (heapsize == 0) return nullptr;
+        flight* top = heap[0]; heap[0] = heap[heapsize - 1]; heapsize--;
+        if (heapsize > 0) heapifydown(0);
+        return top;
+    }
+    flight* peekmin() {
+        if (heapsize == 0) return nullptr;
+        return heap[0];
+    }
+    bool isemptyheap() { return heapsize == 0; }
+    void displayheap() {
+        cout << "\n--- Emergency Heap (most urgent first in array index 0) ---\n";
+        if (heapsize == 0) {
+            cout << "No pending emergencies.\n";
+            return;
+        }
+        for (int i = 0; i < heapsize; i++) {
+            cout << "[" << i << "] " << padtext(heap[i]->callsign, 9)
+                << padtext(priorityname(heap[i]->priority), 11) << " arrived tick " << heap[i]->arrival
+                << "  at " << heap[i]->sector << "\n";
+        }
+        cout << "Next emergency (peekMin): " << heap[0]->callsign << "\n";
+    }
+    int getheapsize() { return heapsize; }
+    int getqueuesize() { return queuecount; }
+    void dispatch(flight* data) {
+        if (data->priority == 9)
+            enqueuenormal(data);
+        else
+            insertemergency(data);
+    }
+    flight* processnext() {
+        if (!isemptynormal()) return dequeuenormal();
+        return extractmin();
+    }
+    void removeflight(word callsign) {
+        queuenode* previous = nullptr; queuenode* current = frontnode;
+        while (current != nullptr) {
+            if (current->data->callsign == callsign) {
+                if (previous == nullptr)
+                    frontnode = current->next;
+                else
+                    previous->next = current->next;
+                if (current == rearnode) rearnode = previous;
+                delete current; queuecount--;
+                break;
+            }
+            previous = current; current = current->next;
+        }
+        for (int i = 0; i < heapsize; i++) {
+            if (heap[i]->callsign == callsign) {
+                heap[i] = heap[heapsize - 1]; heapsize--;
+                if (i < heapsize) {
+                    heapifydown(i); heapifyup(i);
+                }
+                break;
+            }
+        }
+    }
+};
