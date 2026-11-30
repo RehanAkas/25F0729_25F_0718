@@ -1,0 +1,139 @@
+// ============================================================================
+// MODULE 6: AIRSPACE NETWORK (Graph: Adjacency List + Matrix)      [MARYAM]
+// ============================================================================
+struct edgenode {
+    int to, weight; edgenode* next;
+};
+
+class spacegraph {
+private:
+    int capacity, sectorcount; word* names; bool* runwayflags, * isemergency; edgenode** adjacencylist;
+    int** matrix;
+    void removefromlist(int from, int to) {
+        edgenode* previous = nullptr; edgenode* current = adjacencylist[from];
+        while (current != nullptr) {
+            if (current->to == to) {
+                if (previous == nullptr)
+                    adjacencylist[from] = current->next;
+                else
+                    previous->next = current->next;
+                delete current;
+                return;
+            }
+            previous = current; current = current->next;
+        }
+    }
+    void addtolist(int from, int to, int weight) {
+        edgenode* node = new edgenode; node->to = to; node->weight = weight; node->next = adjacencylist[from];
+        adjacencylist[from] = node;
+    }
+public:
+    spacegraph(int maxsectors = 30) {
+        capacity = maxsectors; sectorcount = 0; names = new word[capacity]; runwayflags = new bool[capacity];
+        isemergency = new bool[capacity]; adjacencylist = new edgenode * [capacity];
+        matrix = new int* [capacity];
+        for (int i = 0; i < capacity; i++) {
+            adjacencylist[i] = nullptr; runwayflags[i] = false; isemergency[i] = false;
+            matrix[i] = new int[capacity];
+            for (int j = 0; j < capacity; j++) matrix[i][j] = 0;
+        }
+    }
+    ~spacegraph() {
+        clear();
+        for (int i = 0; i < capacity; i++) delete[] matrix[i];
+        delete[] matrix; delete[] adjacencylist; delete[] names; delete[] runwayflags; delete[] isemergency;
+    }
+    void clear() {
+        for (int i = 0; i < capacity; i++) {
+            while (adjacencylist[i] != nullptr) {
+                edgenode* temp = adjacencylist[i]; adjacencylist[i] = adjacencylist[i]->next; delete temp;
+            }
+            for (int j = 0; j < capacity; j++) matrix[i][j] = 0;
+            runwayflags[i] = false; isemergency[i] = false; names[i] = "";
+        }
+        sectorcount = 0;
+    }
+    int addsector(word name, bool runway = false, bool emergency = false) {
+        int existing = findsector(name);
+        if (existing != -1) return existing;
+        if (sectorcount == capacity) {
+            cout << "Error: airspace is full, cannot add " << name << "\n";
+            return -1;
+        }
+        names[sectorcount] = name; runwayflags[sectorcount] = runway; isemergency[sectorcount] = emergency;
+        sectorcount++;
+        return sectorcount - 1;
+    }
+    int findsector(word name) {
+        for (int i = 0; i < sectorcount; i++)
+            if (touppertext(names[i]) == touppertext(name)) return i;
+        return -1;
+    }
+    bool addcorridor(int from, int to, int weightseconds) {
+        if (from < 0 || to < 0 || from >= sectorcount || to >= sectorcount || from == to ||
+            weightseconds <= 0)
+            return false;
+        if (matrix[from][to] != 0) return false;
+        matrix[from][to] = weightseconds; matrix[to][from] = weightseconds;
+        addtolist(from, to, weightseconds); addtolist(to, from, weightseconds);
+        return true;
+    }
+    bool addcorridor(word from, word to, int weightseconds) {
+        return addcorridor(findsector(from), findsector(to), weightseconds);
+    }
+    bool removecorridor(int from, int to) {
+        if (from < 0 || to < 0 || from >= sectorcount || to >= sectorcount) return false;
+        if (matrix[from][to] == 0) return false;
+        matrix[from][to] = 0; matrix[to][from] = 0; removefromlist(from, to); removefromlist(to, from);
+        return true;
+    }
+    int getweight(int from, int to) {
+        if (from < 0 || to < 0 || from >= sectorcount || to >= sectorcount) return 0;
+        return matrix[from][to];
+    }
+    void displayadjacencylist() {
+        cout << "\n--- Airspace Adjacency List (weight in seconds) ---\n";
+        for (int i = 0; i < sectorcount; i++) {
+            cout << padtext(names[i], 22) << ": "; edgenode* current = adjacencylist[i];
+            if (current == nullptr) cout << "(no corridors)";
+            while (current != nullptr) {
+                cout << names[current->to] << "(" << current->weight << "s)";
+                if (current->next != nullptr) cout << ", ";
+                current = current->next;
+            }
+            cout << "\n";
+        }
+    }
+    void displayadjacencymatrix() {
+        cout << "\n--- Airspace Adjacency Matrix (seconds, 0 = no corridor) ---\n"; cout << padtext("", 5);
+        for (int j = 0; j < sectorcount; j++) cout << padtext("[" + inttotext(j) + "]", 5);
+        cout << "\n";
+        for (int i = 0; i < sectorcount; i++) {
+            cout << padtext("[" + inttotext(i) + "]", 5);
+            for (int j = 0; j < sectorcount; j++) cout << padtext(inttotext(matrix[i][j]), 5);
+            cout << "\n";
+        }
+        cout << "Legend: ";
+        for (int i = 0; i < sectorcount; i++) cout << "[" << i << "] " << names[i] << "  ";
+        cout << "\n";
+    }
+    void showchoices(bool runwaysonly) {
+        for (int i = 0; i < sectorcount; i++) {
+            if (runwaysonly && !runwayflags[i]) continue;
+            cout << "  [" << i << "] " << names[i];
+            if (runwayflags[i] && isemergency[i]) cout << " (emergency-capable)";
+            cout << "\n";
+        }
+    }
+    int getsectorcount() { return sectorcount; }
+    word getname(int index) {
+        if (index < 0 || index >= sectorcount) return "";
+        return names[index];
+    }
+    bool isrunway(int index) { return index >= 0 && index < sectorcount&& runwayflags[index]; }
+    bool isemergencyrunway(word name) {
+        int index = findsector(name);
+        return index != -1 && runwayflags[index] && isemergency[index];
+    }
+    edgenode* getneighbors(int index) { return adjacencylist[index]; }
+};
