@@ -1,0 +1,109 @@
+// ============================================================================
+// MODULE 8: FASTEST INTERCEPT ROUTE (Dijkstra + Min-Heap)          [MARYAM]
+// ============================================================================
+const int maxroute = 50;
+const int infinityvalue = 1000000000;
+
+struct route {
+    int path[maxroute], length, totalcost;
+    route() : path(), length(0), totalcost(-1) {}
+};
+
+struct heapitem {
+    int vertex, distance;
+};
+
+class distanceheap {
+private:
+    heapitem* items; int size, capacity;
+    void swapitems(int i, int j) {
+        heapitem temp = items[i]; items[i] = items[j]; items[j] = temp;
+    }
+public:
+    distanceheap(int maxitems) {
+        capacity = maxitems; items = new heapitem[capacity]; size = 0;
+    }
+    ~distanceheap() { delete[] items; }
+    void push(int vertex, int distance) {
+        if (size == capacity) {
+            heapitem* bigger = new heapitem[capacity * 2];
+            for (int i = 0; i < size; i++) bigger[i] = items[i];
+            delete[] items; items = bigger; capacity = capacity * 2;
+        }
+        items[size].vertex = vertex; items[size].distance = distance; int index = size; size++;
+        while (index > 0 && items[(index - 1) / 2].distance > items[index].distance) {
+            swapitems(index, (index - 1) / 2); index = (index - 1) / 2;
+        }
+    }
+    heapitem pop() {
+        heapitem top = items[0]; size--; items[0] = items[size]; int index = 0;
+        while (true) {
+            int left = 2 * index + 1, right = 2 * index + 2, smallest = index;
+            if (left < size && items[left].distance < items[smallest].distance) smallest = left;
+            if (right < size && items[right].distance < items[smallest].distance) smallest = right;
+            if (smallest == index) break;
+            swapitems(index, smallest); index = smallest;
+        }
+        return top;
+    }
+    bool isempty() { return size == 0; }
+};
+
+class routefinder {
+private:
+    spacegraph* graph;
+public:
+    routefinder(spacegraph* airspace) { graph = airspace; }
+    route findfastestroute(int source, int destination) {
+        route result; result.length = 0; result.totalcost = -1; int total = graph->getsectorcount();
+        if (source < 0 || destination < 0 || source >= total || destination >= total) return result;
+        int* distance = new int[total], * parent = new int[total]; bool* done = new bool[total];
+        for (int i = 0; i < total; i++) {
+            distance[i] = infinityvalue; parent[i] = -1; done[i] = false;
+        }
+        distance[source] = 0; distanceheap pq(total * 2); pq.push(source, 0);
+        while (!pq.isempty()) {
+            heapitem item = pq.pop(); int u = item.vertex;
+            if (done[u]) continue;
+            done[u] = true;
+            if (u == destination) break;
+            for (int v = 0; v < total; v++) {
+                int weight = graph->getweight(u, v);
+                if (weight > 0 && !done[v] && distance[u] + weight < distance[v]) {
+                    distance[v] = distance[u] + weight; parent[v] = u; pq.push(v, distance[v]);
+                }
+            }
+        }
+        if (distance[destination] != infinityvalue) {
+            int backwards[maxroute] = {}, count = 0, current = destination;
+            while (current != -1 && count < maxroute) {
+                backwards[count] = current; count++; current = parent[current];
+            }
+            for (int i = 0; i < count; i++) result.path[i] = backwards[count - 1 - i];
+            result.length = count; result.totalcost = distance[destination];
+        }
+        delete[] distance; delete[] parent; delete[] done;
+        return result;
+    }
+    route findfastestroute(word source, word destination) {
+        return findfastestroute(graph->findsector(source), graph->findsector(destination));
+    }
+    void printroute(route path) {
+        if (path.totalcost < 0) {
+            cout << "No route exists (corridor disabled or sector unreachable). Go Around!\n";
+            return;
+        }
+        cout << "Route: ";
+        for (int i = 0; i < path.length; i++) {
+            cout << graph->getname(path.path[i]);
+            if (i < path.length - 1) cout << " -> ";
+        }
+        cout << "\nHops: " << path.length - 1 << "   Total travel time: " << path.totalcost << " seconds ("
+            << path.totalcost / 30 << " ticks)\n";
+    }
+    word nexthop(word sector, word runway) {
+        route path = findfastestroute(sector, runway);
+        if (path.totalcost <= 0 || path.length < 2) return "";
+        return graph->getname(path.path[1]);
+    }
+};
