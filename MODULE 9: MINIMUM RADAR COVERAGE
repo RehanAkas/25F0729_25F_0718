@@ -1,0 +1,210 @@
+struct mstedge {
+    int from, to, weight;
+};
+
+class radarmst {
+private:
+    spacegraph* graph;
+    mstedge* mst;
+    int mstcount, totalcost, vertexcount;
+
+    void freememory() {
+        if (mst != nullptr)
+            delete[] mst;
+
+        mst = nullptr;
+    }
+
+public:
+
+    radarmst(spacegraph* airspace) {
+        graph = airspace;
+        mst = nullptr;
+        mstcount = 0;
+        totalcost = 0;
+        vertexcount = 0;
+    }
+
+    ~radarmst() {
+        freememory();
+    }
+
+    void computemst() {
+
+        freememory();
+
+        vertexcount = graph->getsectorcount();
+        mstcount = 0;
+        totalcost = 0;
+
+        if (vertexcount == 0)
+            return;
+
+        mst = new mstedge[vertexcount];
+
+        bool* visited = new bool[vertexcount];
+        int* key = new int[vertexcount];
+        int* parent = new int[vertexcount];
+
+        for (int i = 0; i < vertexcount; i++) {
+            visited[i] = false;
+            key[i] = -1;
+            parent[i] = -1;
+        }
+
+        key[0] = 0;
+
+        for (int count = 0; count < vertexcount; count++) {
+
+            int smallest = -1;
+
+            for (int i = 0; i < vertexcount; i++) {
+
+                if (!visited[i] && key[i] != -1) {
+
+                    if (smallest == -1 ||
+                        key[i] < key[smallest]) {
+
+                        smallest = i;
+                    }
+                }
+            }
+
+            if (smallest == -1) {
+
+                for (int i = 0; i < vertexcount; i++) {
+                    if (!visited[i]) {
+                        smallest = i;
+                        key[i] = 0;
+                        break;
+                    }
+                }
+            }
+
+            if (smallest == -1)
+                break;
+
+            visited[smallest] = true;
+
+            if (parent[smallest] != -1) {
+
+                mst[mstcount].from = parent[smallest];
+                mst[mstcount].to = smallest;
+                mst[mstcount].weight = key[smallest];
+
+                totalcost += key[smallest];
+                mstcount++;
+            }
+
+            for (int i = 0; i < vertexcount; i++) {
+
+                int weight = graph->getweight(smallest, i);
+
+                if (weight > 0 && !visited[i]) {
+
+                    if (key[i] == -1 || weight < key[i]) {
+
+                        key[i] = weight;
+                        parent[i] = smallest;
+                    }
+                }
+            }
+        }
+
+        delete[] visited;
+        delete[] key;
+        delete[] parent;
+    }
+
+    void displaymst() {
+
+        cout << "\n--- Minimum Radar Coverage (Prim's MST) ---\n";
+
+        if (mstcount == 0) {
+            cout << "MST is empty or contains no corridors.\n";
+            return;
+        }
+
+        for (int i = 0; i < mstcount; i++) {
+
+            cout << padtext(inttotext(i + 1) + ".", 4)
+                << padtext(graph->getname(mst[i].from), 22)
+                << " <-> "
+                << padtext(graph->getname(mst[i].to), 22)
+                << mst[i].weight << " s\n";
+        }
+
+        cout << "Corridors used: " << mstcount
+            << "   Total radar cost: " << totalcost
+            << " s\n";
+
+        if (mstcount < vertexcount - 1)
+            cout << "Warning: airspace is disconnected, "
+            << "this is a spanning forest.\n";
+    }
+
+    void verifyconnectivity() {
+
+        if (mstcount == 0)
+            return;
+
+        cout << "\n--- Verifying connectivity "
+            << "(remove one MST edge at a time) ---\n";
+
+        if (mstcount == vertexcount - 1)
+            cout << "Full MST connects all "
+            << vertexcount << " sectors: YES\n";
+
+        else
+            cout << "Full MST connects all sectors: "
+            << "NO (graph itself is disconnected)\n";
+
+        for (int skip = 0; skip < mstcount; skip++) {
+
+            bool* visited = new bool[vertexcount];
+
+            for (int i = 0; i < vertexcount; i++)
+                visited[i] = false;
+
+            visited[0] = true;
+
+            for (int pass = 0; pass < vertexcount; pass++) {
+
+                for (int i = 0; i < mstcount; i++) {
+
+                    if (i == skip)
+                        continue;
+
+                    int from = mst[i].from;
+                    int to = mst[i].to;
+
+                    if (visited[from])
+                        visited[to] = true;
+
+                    if (visited[to])
+                        visited[from] = true;
+                }
+            }
+
+            bool connected = true;
+
+            for (int i = 0; i < vertexcount; i++) {
+
+                if (!visited[i]) {
+                    connected = false;
+                    break;
+                }
+            }
+
+            cout << "Without "
+                << padtext(graph->getname(mst[skip].from)
+                    + " - "
+                    + graph->getname(mst[skip].to), 40)
+                << ": "
+                << (connected ? "still connected" : "DISCONNECTED")
+                << "\n";
+
+            delete[] visited;
+        }
+    }
+};
