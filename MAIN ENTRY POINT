@@ -1,0 +1,32 @@
+void mainmenu() {
+    cout << "\n======= MayDay-404 =======\n"; cout << "======= MAIN MENU =======\n"; cout << "[1] New Game\n";
+    cout << "[2] View Leader Board\n"; cout << "[3] About\n"; cout << "[4] Rules\n"; cout << "[5] Exit\n";
+    cout << "==========================\n";
+}
+
+int main() {
+    srand((unsigned int)time(0)); gameengine game; bool running = true;
+    while (running) {
+        mainmenu(); int choice = readint("Select option: ");
+        switch (choice) {
+        case 1:
+            game.newgame();
+            break;
+        case 2:
+            game.showleaderboard();
+            break;
+        case 3:
+            game.showabout();
+            break;
+        case 4:
+            game.showrules();
+            break;
+        case 5:
+            cout << "Goodbye, CRO. Over and out.\n"; running = false;
+            break;
+        default:
+            cout << "Error: invalid choice, enter a number from 1 to 5.\n";
+        }
+    }
+    return 0;
+}
