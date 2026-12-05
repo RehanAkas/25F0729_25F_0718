@@ -1,0 +1,211 @@
+// ============================================================================
+// MODULE 11: FILE PERSISTENCE & LEADERBOARD (File I/O + Insertion Sort) [REHAN]
+// ============================================================================
+struct scenarioevent {
+    int tick; word type, parts[13]; bool done;
+    scenarioevent() : tick(0), done(false) {}
+};
+
+struct leaderrow {
+    word cro, result; int credibility, ticks, crashes, hijacks, breaches; word date;
+    leaderrow() : credibility(0), ticks(0), crashes(0), hijacks(0), breaches(0) {}
+};
+
+class leaderboard {
+private:
+    word boardfile;
+    bool rankshigher(leaderrow a, leaderrow b) {
+        if (a.result != b.result) return a.result == "WIN";
+        if (a.credibility != b.credibility) return a.credibility > b.credibility;
+        if (a.ticks != b.ticks) return a.ticks > b.ticks;
+        return a.date > b.date;
+    }
+    int countentries() {
+        ifstream file(boardfile.cstr());
+        if (!file) return 0;
+        word line; int count = 0;
+        while (getline(file, line)) {
+            line = trimtext(line);
+            if (line != "" && line[0] != '#') count++;
+        }
+        return count;
+    }
+    word currentdate() {
+        time_t now = time(0); tm calendar = {};
+#ifdef _MSC_VER
+        if (localtime_s(&calendar, &now) != 0) return "unknown";
+#else
+        tm* converted = localtime(&now);
+        if (!converted) return "unknown";
+        calendar = *converted;
+#endif
+        const tm* local = &calendar;
+        word month = inttotext(local->tm_mon + 1);
+        word day = inttotext(local->tm_mday); word hour = inttotext(local->tm_hour);
+        word minute = inttotext(local->tm_min);
+        if (month.length() < 2) month = "0" + month;
+        if (day.length() < 2) day = "0" + day;
+        if (hour.length() < 2) hour = "0" + hour;
+        if (minute.length() < 2) minute = "0" + minute;
+        return inttotext(local->tm_year + 1900) + "-" + month + "-" + day + " " + hour + ":" + minute;
+    }
+public:
+    leaderboard() { boardfile = "leaderboard.txt"; }
+    int loadflights(word filename, registration& registry) {
+        ifstream file(filename.cstr());
+        if (!file) {
+            cout << "Warning: " << filename << " not found. Starting with no flights.\n";
+            return 0;
+        }
+        word line; int loaded = 0, linenumber = 0;
+        while (getline(file, line)) {
+            linenumber++; line = trimtext(line);
+            if (line == "" || line[0] == '#') continue;
+            word parts[12]; int count = splitline(line, parts, 12); bool ok1 = false, ok2 = false, ok3 = false, ok4 = false;
+            flight* data = new flight;
+            if (count >= 12) {
+                data->callsign = touppertext(parts[0]); data->type = parts[1]; data->airline = parts[2];
+                data->origin = parts[3]; data->destination = parts[4];
+                data->passengers = texttoint(parts[5], ok1); data->fuel = texttoint(parts[6], ok2);
+                data->sector = parts[7]; data->runway = parts[8]; data->arrival = texttoint(parts[9], ok3);
+                data->priority = texttoint(parts[10], ok4); data->pilot = parts[11];
+            }
+            if (count < 12 || !ok1 || !ok2 || !ok3 || !ok4 || data->priority < 1 || data->priority > 9 ||
+                data->priority == 4) {
+                cout << "Warning: " << filename << " line " << linenumber << " is corrupt, skipped.\n";
+                delete data;
+                continue;
+            }
+            data->window = defaultwindow(data->priority);
+            if (registry.addflight(data))
+                loaded++;
+            else
+                delete data;
+        }
+        return loaded;
+    }
+    int loadcrew(word filename, registration& registry) {
+        ifstream file(filename.cstr());
+        if (!file) {
+            cout << "Warning: " << filename << " not found. No crew loaded.\n";
+            return 0;
+        }
+        word line; int loaded = 0;
+        while (getline(file, line)) {
+            line = trimtext(line);
+            if (line == "" || line[0] == '#') continue;
+            word parts[4];
+            if (splitline(line, parts, 4) < 4) continue;
+            crew member; member.id = parts[0]; member.name = parts[1]; member.role = parts[2];
+            member.call = touppertext(parts[3]); registry.addcrew(member); loaded++;
+        }
+        return loaded;
+    }
+    bool loadairspace(word filename, spacegraph& graph) {
+        ifstream file(filename.cstr());
+        if (!file) {
+            cout << "Warning: " << filename << " not found.\n";
+            return false;
+        }
+        word line;
+        while (getline(file, line)) {
+            line = trimtext(line);
+            if (line == "" || line[0] == '#') continue;
+            word parts[4]; int count = splitline(line, parts, 4); word kind = touppertext(parts[0]);
+            if (kind == "SECTOR" && count >= 2)
+                graph.addsector(parts[1]);
+            else if (kind == "RUNWAY" && count >= 2)
+                graph.addsector(parts[1], true, count >= 3 && touppertext(parts[2]) == "EMERGENCY");
+            else if (kind == "CORRIDOR" && count >= 4) {
+                bool ok = false; int seconds = texttoint(parts[3], ok);
+                if (!ok || !graph.addcorridor(parts[1], parts[2], seconds))
+                    cout << "Warning: bad corridor line: " << line << "\n";
+            }
+        }
+        return graph.getsectorcount() > 0;
+    }
+    int loadscenario(word filename, scenarioevent*& events) {
+        events = nullptr; ifstream file(filename.cstr());
+        if (!file) {
+            cout << "Warning: " << filename << " not found. No flights will spawn.\n";
+            return 0;
+        }
+        word line; int total = 0;
+        while (getline(file, line)) {
+            line = trimtext(line);
+            if (line != "" && line[0] != '#') total++;
+        }
+        if (total == 0) return 0;
+        events = new scenarioevent[total]; file.clear(); file.seekg(0); int count = 0;
+        while (getline(file, line) && count < total) {
+            line = trimtext(line);
+            if (line == "" || line[0] == '#') continue;
+            scenarioevent item; int partsfound = splitline(line, item.parts, 13); bool ok = false;
+            item.tick = texttoint(item.parts[0], ok); item.type = touppertext(item.parts[1]);
+            item.done = false;
+            bool valid = ok && ((item.type == "FLIGHT" && partsfound >= 13) ||
+                (item.type == "MISSING" && partsfound >= 6));
+            if (!valid) {
+                cout << "Warning: bad scenario line skipped: " << line << "\n";
+                continue;
+            }
+            events[count] = item; count++;
+        }
+        return count;
+    }
+    void saveresult(word commander, word result, int credibility, int ticks, int crashes, int hijacks,
+        int breaches) {
+        int number = countentries() + 1; bool isnew = (number == 1);
+        ofstream file(boardfile.cstr(), ios::app);
+        if (!file) {
+            cout << "Error: could not write " << boardfile << "\n";
+            return;
+        }
+        if (isnew) file << "#|CRO|Result|Cred|Ticks|Crash|Hijack|Breach|Date\n";
+        file << number << "|" << commander << "|" << result << "|" << credibility << "|" << ticks << "|"
+            << crashes << "|" << hijacks << "|" << breaches << "|" << currentdate() << "\n";
+        cout << "Result saved to " << boardfile << "\n";
+    }
+    void displayleaderboard() {
+        int total = countentries(); cout << "\n=================== LEADER BOARD ===================\n";
+        if (total == 0) {
+            cout << "No games played yet.\n";
+            return;
+        }
+        leaderrow* rows = new leaderrow[total]; ifstream file(boardfile.cstr()); word line; int count = 0;
+        while (getline(file, line) && count < total) {
+            line = trimtext(line);
+            if (line == "" || line[0] == '#') continue;
+            word parts[9];
+            if (splitline(line, parts, 9) < 9) continue;
+            bool ok = false; rows[count].cro = parts[1]; rows[count].result = parts[2];
+            rows[count].credibility = texttoint(parts[3], ok); rows[count].ticks = texttoint(parts[4], ok);
+            rows[count].crashes = texttoint(parts[5], ok); rows[count].hijacks = texttoint(parts[6], ok);
+            rows[count].breaches = texttoint(parts[7], ok); rows[count].date = parts[8]; count++;
+        }
+        for (int i = 1; i < count; i++) {
+            leaderrow key = rows[i]; int j = i - 1;
+            while (j >= 0 && rankshigher(key, rows[j])) {
+                rows[j + 1] = rows[j]; j--;
+            }
+            rows[j + 1] = key;
+        }
+        cout << padtext("#", 4) << padtext("CRO", 16) << padtext("Result", 8) << padtext("Cred", 6)
+            << padtext("Ticks", 7) << padtext("Crash", 7) << padtext("Hijack", 8) << padtext("Breach", 8)
+            << "Date\n";
+        for (int i = 0; i < count; i++) {
+            cout << padtext(inttotext(i + 1), 4) << padtext(rows[i].cro, 16) << padtext(rows[i].result, 8)
+                << padtext(inttotext(rows[i].credibility), 6) << padtext(inttotext(rows[i].ticks), 7)
+                << padtext(inttotext(rows[i].crashes), 7) << padtext(inttotext(rows[i].hijacks), 8)
+                << padtext(inttotext(rows[i].breaches), 8) << rows[i].date << "\n";
+        }
+        delete[] rows;
+    }
+    bool printtextfile(word filename) {
+        ifstream file(filename.cstr());
+        if (!file) return false;
+        word line;
+        while (getline(file, line)) cout << line << "\n";
+        return true;
+    }
+};
