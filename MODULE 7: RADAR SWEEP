@@ -1,0 +1,184 @@
+class intqueue {
+private:
+    int* items, capacity, frontindex, count;
+public:
+    intqueue(int size) {
+        capacity = size; items = new int[capacity]; frontindex = 0; count = 0;
+    }
+    ~intqueue() { delete[] items; }
+    bool enqueue(int value) {
+        if (count == capacity) return false;
+        items[(frontindex + count) % capacity] = value; count++;
+        return true;
+    }
+    int dequeue() {
+        int value = items[frontindex]; frontindex = (frontindex + 1) % capacity; count--;
+        return value;
+    }
+    bool isempty() { return count == 0; }
+};
+
+struct intstacknode {
+    int value; intstacknode* next;
+};
+
+class intstack {
+private:
+    intstacknode* top;
+public:
+    intstack() { top = nullptr; }
+    ~intstack() {
+        while (!isempty()) pop();
+    }
+    void push(int value) {
+        intstacknode* node = new intstacknode; node->value = value; node->next = top; top = node;
+    }
+    int pop() {
+        intstacknode* temp = top; int value = temp->value; top = top->next; delete temp;
+        return value;
+    }
+    bool isempty() { return top == nullptr; }
+};
+
+class radarsweep {
+private:
+    spacegraph* graph;
+public:
+    radarsweep(spacegraph* airspace) { graph = airspace; }
+    int bfsfrom(int source) {
+        int total = graph->getsectorcount();
+        if (source < 0 || source >= total) {
+            cout << "Error: invalid source sector.\n";
+            return 0;
+        }
+        bool* visited = new bool[total]; int* level = new int[total];
+        for (int i = 0; i < total; i++) {
+            visited[i] = false; level[i] = -1;
+        }
+        intqueue line(total); line.enqueue(source); visited[source] = true; level[source] = 0;
+        int visitedcount = 0, currentlevel = -1;
+        cout << "\nBFS Radar Sweep from " << graph->getname(source) << ":\n";
+        while (!line.isempty()) {
+            int sector = line.dequeue(); visitedcount++;
+            if (level[sector] != currentlevel) {
+                currentlevel = level[sector]; cout << "\n  Level " << currentlevel << ": ";
+            }
+            cout << graph->getname(sector) << "   "; edgenode* edge = graph->getneighbors(sector);
+            while (edge != nullptr) {
+                if (!visited[edge->to]) {
+                    visited[edge->to] = true; level[edge->to] = level[sector] + 1; line.enqueue(edge->to);
+                }
+                edge = edge->next;
+            }
+        }
+        cout << "\nSectors visited: " << visitedcount << " of " << total << "\n"; delete[] visited;
+        delete[] level;
+        return visitedcount;
+    }
+    void sectorswithinhops(int source, int maxhops) {
+        int total = graph->getsectorcount();
+        if (source < 0 || source >= total) return;
+        int* level = new int[total];
+        for (int i = 0; i < total; i++) level[i] = -1;
+        intqueue line(total); line.enqueue(source); level[source] = 0;
+        cout << "Sectors within " << maxhops << " hops of " << graph->getname(source) << ": ";
+        while (!line.isempty()) {
+            int sector = line.dequeue();
+            if (sector != source) cout << graph->getname(sector) << "(" << level[sector] << ")  ";
+            if (level[sector] == maxhops) continue;
+            edgenode* edge = graph->getneighbors(sector);
+            while (edge != nullptr) {
+                if (level[edge->to] == -1) {
+                    level[edge->to] = level[sector] + 1; line.enqueue(edge->to);
+                }
+                edge = edge->next;
+            }
+        }
+        cout << "\n"; delete[] level;
+    }
+    void dfsfrom(int source) {
+        int total = graph->getsectorcount();
+        if (source < 0 || source >= total) {
+            cout << "Error: invalid source sector.\n";
+            return;
+        }
+        bool* visited = new bool[total];
+        for (int i = 0; i < total; i++) visited[i] = false;
+        intstack pile; pile.push(source);
+        cout << "\nDFS Sector Traversal from " << graph->getname(source) << ":\n  "; int order = 1;
+        while (!pile.isempty()) {
+            int sector = pile.pop();
+            if (visited[sector]) continue;
+            visited[sector] = true; cout << order << "." << graph->getname(sector) << "  "; order++;
+            edgenode* edge = graph->getneighbors(sector);
+            while (edge != nullptr) {
+                if (!visited[edge->to]) pile.push(edge->to);
+                edge = edge->next;
+            }
+        }
+        cout << "\n"; delete[] visited;
+    }
+    bool isreachable(int from, int to) {
+        int total = graph->getsectorcount();
+        if (from < 0 || to < 0 || from >= total || to >= total) return false;
+        bool* visited = new bool[total];
+        for (int i = 0; i < total; i++) visited[i] = false;
+        intstack pile; pile.push(from); bool found = false;
+        while (!pile.isempty() && !found) {
+            int sector = pile.pop();
+            if (sector == to) found = true;
+            if (visited[sector]) continue;
+            visited[sector] = true; edgenode* edge = graph->getneighbors(sector);
+            while (edge != nullptr) {
+                if (!visited[edge->to]) pile.push(edge->to);
+                edge = edge->next;
+            }
+        }
+        delete[] visited;
+        return found;
+    }
+    bool isreachable(word from, word to) {
+        return isreachable(graph->findsector(from), graph->findsector(to));
+    }
+    bool searchmissingflight(word lastknownsector) {
+        int total = graph->getsectorcount(); int start = graph->findsector("Control Tower");
+        int target = graph->findsector(lastknownsector);
+        if (start == -1 || target == -1) {
+            cout << "Radar: sector \"" << lastknownsector << "\" does not exist.\n";
+            return false;
+        }
+        bool* visited = new bool[total]; int* parent = new int[total];
+        for (int i = 0; i < total; i++) {
+            visited[i] = false; parent[i] = -1;
+        }
+        intqueue line(total); line.enqueue(start); visited[start] = true; bool found = false;
+        while (!line.isempty() && !found) {
+            int sector = line.dequeue();
+            if (sector == target) {
+                found = true;
+                break;
+            }
+            edgenode* edge = graph->getneighbors(sector);
+            while (edge != nullptr) {
+                if (!visited[edge->to]) {
+                    visited[edge->to] = true; parent[edge->to] = sector; line.enqueue(edge->to);
+                }
+                edge = edge->next;
+            }
+        }
+        if (found) {
+            int* path = new int[total], length = 0, current = target;
+            while (current != -1) {
+                path[length] = current; length++; current = parent[current];
+            }
+            cout << "Radar path: ";
+            for (int i = length - 1; i >= 0; i--) {
+                cout << graph->getname(path[i]);
+                if (i > 0) cout << " -> ";
+            }
+            cout << "\n"; delete[] path;
+        }
+        delete[] visited; delete[] parent;
+        return found;
+    }
+};
